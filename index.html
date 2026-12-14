@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Bikes in Trees — an unofficial West Lafayette campus walk</title>
+<meta name="claude:search" content="A walkable, stylised 3D model of a university campus in the fall, rendered in the browser. Walk or ride a share bike between red-brick buildings, fountains and a bell tower, switch the weather to rain or snow, and hunt for bikes stuck up in trees. Low-poly third-person exploration game.">
+<meta name="description" content="A walkable, stylised fall model of Purdue's West Lafayette campus. Ride share bikes, find bikes stuck in trees. Unofficial fan project.">
+<style>
+  :root { --ink: 251, 243, 228; --panel: rgba(36, 22, 15, 0.74); --gold: #c9a15b; --line: rgba(251, 243, 228, 0.14);
+    --font: "Avenir Next", "Avenir", "Segoe UI", "Helvetica Neue", ui-sans-serif, system-ui, sans-serif; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #2a1a12; color: rgb(var(--ink)); font-family: var(--font); user-select: none; -webkit-user-select: none; touch-action: none; }
+  canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hide { display: none !important; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  button { font: inherit; color: rgb(var(--ink)); background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 10px 20px; cursor: pointer; letter-spacing: .02em; }
+  button:hover { border-color: rgba(var(--ink), .45); }
+  button.on, button.primary { background: var(--gold); border-color: var(--gold); color: #24160e; }
+  .dim { opacity: .62; } .faint { opacity: .42; }
+  a { color: inherit; }
+
+  /* loading */
+  #load { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; justify-content: flex-end; padding: 8vh 7vw;
+    background: radial-gradient(120% 90% at 20% 100%, #a8502c 0%, #6b2e1c 35%, #2a1a12 75%); }
+  #load h1, #title h1 { font-weight: 800; font-size: clamp(44px, 9vw, 120px); line-height: .86; margin: 0; letter-spacing: -.035em; }
+  #load h1 span, #title h1 span { color: var(--gold); }
+  .bar { width: min(420px, 80vw); height: 4px; background: rgba(var(--ink), .15); border-radius: 4px; margin-top: 28px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 3%; background: var(--gold); transition: width .25s; }
+  #loadText { margin-top: 12px; font-size: 14px; }
+
+  /* title */
+  #title { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; justify-content: flex-end; padding: 7vh 7vw;
+    background: linear-gradient(0deg, rgba(30,18,12,.82) 0%, rgba(30,18,12,.35) 38%, rgba(30,18,12,0) 60%); pointer-events: none; }
+  #title > * { pointer-events: auto; }
+  #title .sub { font-size: clamp(15px, 1.6vw, 19px); margin: 14px 0 26px; max-width: 34em; }
+  #title .menu { display: flex; gap: 10px; flex-wrap: wrap; }
+  #title .menu button { padding: 13px 26px; font-size: 16px; }
+  #title .credit { position: absolute; right: 7vw; bottom: 3vh; font-size: 12px; text-align: right; }
+  .chip { display: inline-block; font-size: 12px; padding: 5px 12px; border-radius: 999px; border: 1px dashed rgba(var(--ink), .35); margin-bottom: 14px; }
+
+  /* hud */
+  #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
+  #place { position: absolute; left: 22px; top: 18px; font-size: 15px; font-weight: 600; text-shadow: 0 1px 6px rgba(0,0,0,.5); }
+  #place small { display: block; font-weight: 400; font-size: 12px; }
+  #count { position: absolute; right: 22px; top: 16px; padding: 10px 16px; font-size: 13px; text-align: right; line-height: 1.45; }
+  #count b { font-size: 18px; }
+  #prompt { position: absolute; left: 50%; bottom: 13vh; transform: translateX(-50%); padding: 10px 18px; font-size: 15px; white-space: nowrap; }
+  #prompt kbd { font: inherit; font-weight: 700; color: var(--gold); margin-right: 8px; }
+  #toast { position: absolute; left: 50%; top: 14vh; transform: translateX(-50%); padding: 12px 20px; font-size: 16px; transition: opacity .4s; text-align: center; }
+  #banner { position: absolute; left: 0; right: 0; top: 30vh; text-align: center; transition: opacity .8s; text-shadow: 0 2px 18px rgba(0,0,0,.55); }
+  #banner .n { font-size: clamp(30px, 5vw, 58px); font-weight: 800; letter-spacing: -.02em; }
+  #banner .k { font-size: 13px; letter-spacing: .3em; text-transform: uppercase; color: var(--gold); margin-bottom: 6px; }
+  #mini { position: absolute; right: 22px; bottom: 22px; width: 180px; height: 180px; border-radius: 50%; border: 2px solid rgba(var(--ink), .5); box-shadow: 0 4px 20px rgba(0,0,0,.35); pointer-events: auto; cursor: pointer; }
+  #gear { position: absolute; left: 22px; bottom: 22px; pointer-events: auto; padding: 9px 16px; font-size: 13px; }
+  #osm { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); font-size: 10px; opacity: .5; text-shadow: 0 1px 3px #000; }
+  #hint { position: absolute; left: 22px; top: 62px; font-size: 12px; line-height: 1.6; }
+
+  /* panels */
+  .modal { position: fixed; z-index: 30; right: 5vw; top: 50%; transform: translateY(-50%); width: min(380px, 90vw); max-height: 86vh; overflow: auto; padding: 22px; }
+  .modal h2 { margin: 0 0 14px; font-size: 20px; font-weight: 800; }
+  .row { margin: 14px 0; } .row > label { display: block; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; margin-bottom: 8px; opacity: .62; }
+  .opts { display: flex; gap: 6px; flex-wrap: wrap; } .opts button { padding: 7px 13px; font-size: 13px; }
+  .sw { width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 2px solid transparent; }
+  .sw.on { border-color: rgb(var(--ink)); }
+  input[type=range] { width: 100%; accent-color: var(--gold); }
+
+  /* map */
+  #map { position: fixed; inset: 0; z-index: 25; display: flex; align-items: center; justify-content: center; background: rgba(20,12,8,.78); }
+  #map canvas { max-width: 92vw; max-height: 86vh; border-radius: 14px; }
+  #map .x { position: absolute; top: 18px; right: 22px; }
+
+  /* touch */
+  #touch { position: fixed; inset: 0; z-index: 11; pointer-events: none; }
+  #joy { position: absolute; left: 28px; bottom: 36px; width: 128px; height: 128px; border-radius: 50%; background: rgba(var(--ink), .1); border: 1px solid rgba(var(--ink), .3); pointer-events: auto; }
+  #knob { position: absolute; left: 39px; top: 39px; width: 50px; height: 50px; border-radius: 50%; background: rgba(var(--ink), .55); }
+  #tbtns { position: absolute; right: 22px; bottom: 36px; display: flex; flex-direction: column; gap: 12px; align-items: flex-end; pointer-events: auto; }
+  #tbtns button { min-width: 78px; padding: 14px 18px; background: var(--panel); }
+  body.touch #mini { top: 70px; bottom: auto; width: 120px; height: 120px; right: 14px; }
+  body.touch #count { right: 14px; top: 10px; padding: 7px 12px; font-size: 12px; }
+  body.touch #gear { left: 14px; bottom: auto; top: 58px; padding: 7px 13px; font-size: 12px; }
+  body.touch #toast { top: 196px; max-width: 86vw; white-space: normal; font-size: 14px; }
+  body.touch #banner { top: 24vh; }
+  body.touch #prompt { bottom: 190px; }
+  body.touch #hint { display: none; }
+  body.touch #place { left: 14px; top: 12px; }
+  @media (max-width: 640px) { .modal { right: 5vw; left: 5vw; width: auto; top: auto; bottom: 3vh; transform: none; max-height: 70vh; } }
+</style>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="load">
+  <h1>BIKES<br>IN <span>TREES</span></h1>
+  <div class="bar"><i id="loadBar"></i></div>
+  <div id="loadText" class="dim">Getting started…</div>
+</div>
+
+<div id="title" class="hide">
+  <div id="phChip" class="chip hide">Preview layout: real campus map not baked yet</div>
+  <h1>BIKES<br>IN <span>TREES</span></h1>
+  <div class="sub dim">An unofficial fall walk around Purdue, West Lafayette. Hop on a share bike. Find the bikes stuck up in the trees. Maybe add one.</div>
+  <div class="menu">
+    <button id="bPlay" class="primary">Play</button>
+    <button id="bCustom">Customize</button>
+    <button id="bSettings">Settings</button>
+  </div>
+  <div class="credit faint">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a><br>Fan project. Not affiliated with Purdue University.</div>
+</div>
+
+<div id="hud" class="hide">
+  <div id="place"></div>
+  <div id="hint" class="faint">WASD move · mouse look · Shift sprint · E bike · T pick up / hoist · M map · Esc menu</div>
+  <div id="count" class="panel"></div>
+  <div id="banner" style="opacity:0"><div class="k">You are at</div><div class="n"></div></div>
+  <div id="toast" class="panel" style="opacity:0"></div>
+  <div id="prompt" class="panel hide"></div>
+  <canvas id="mini" width="360" height="360"></canvas>
+  <button id="gear" class="panel">Settings</button>
+  <div id="osm">© OpenStreetMap contributors · unofficial</div>
+</div>
+
+<div id="touch" class="hide">
+  <div id="joy"><div id="knob"></div></div>
+  <div id="tbtns"><button id="tAct" class="hide">Action</button><button id="tRun">Sprint</button></div>
+</div>
+
+<div id="pSettings" class="modal panel hide">
+  <h2>Settings</h2>
+  <div class="row"><label>Weather</label><div class="opts" id="oWeather"></div></div>
+  <div class="row"><label>Time of day <span id="hourTxt"></span></label><input id="iHour" type="range" min="6" max="23" step="0.25"></div>
+  <div class="row"><div class="opts"><button id="bPass">Let time pass</button></div></div>
+  <div class="row"><label>Quality</label><div class="opts" id="oQuality"></div></div>
+  <div class="row"><label>Look sensitivity</label><input id="iSens" type="range" min="0.3" max="2.5" step="0.05"></div>
+  <div class="row"><div class="opts"><button id="bInvert">Invert look up/down</button></div></div>
+  <div class="row"><button id="bCloseS" class="primary">Done</button></div>
+</div>
+
+<div id="pCustom" class="modal panel hide">
+  <h2>Customize</h2>
+  <div id="custRows"></div>
+  <div class="row"><button id="bCloseC" class="primary">Done</button></div>
+</div>
+
+<div id="map" class="hide"><canvas id="bigmap" width="1400" height="1400"></canvas><button class="x panel" id="bMapX">Close</button></div>
+
+<script>
+  // Before any module code: surface failures on the loading screen instead of a stuck bar.
+  window.__fail = function (msg) { var t = document.getElementById('loadText'); if (t) { t.textContent = msg; t.style.opacity = 1; t.style.color = '#ffcf9a'; } document.getElementById('load').classList.remove('hide'); };
+  window.addEventListener('error', function (e) { if (!window.__booted) window.__fail('Something broke while building the campus: ' + (e.message || e)); });
+  window.addEventListener('unhandledrejection', function (e) { if (!window.__booted) window.__fail('Something broke while building the campus: ' + ((e.reason && e.reason.message) || e.reason)); });
+  (function () { var c = document.createElement('canvas'); if (!c.getContext('webgl2')) window.__fail('This browser has no WebGL 2, which the campus needs. Try a recent Chrome, Edge, Firefox or Safari.'); })();
+  setTimeout(function () { var t = document.getElementById('loadText'); if (t && !document.getElementById('load').classList.contains('hide') && !t.style.color) t.textContent += ' (still building, big campus…)'; }, 12000);
+</script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
