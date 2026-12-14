@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Batch, patch, mat, PAL, U } from './look.js';
-import { SegGrid, rng, inside } from './geo.js';
+import { SegGrid, rng, inside, obb, ringArea } from './geo.js';
 
 const CHUNK = 250;
 const REPLACE = new Set(['belltower', 'stadium', 'slayter', 'arena']); // landmark kinds that replace the OSM extrusion
@@ -39,6 +39,7 @@ export function buildBuildings(world, scene) {
     const h = L?.kind === 'arena' ? 12 : b.h;
     const B = chunkOf(b.c[0], b.c[1]);
     extrude(B, b.ring, b.holes, h, st);
+    if (!L && !stand) pitchedRoof(B, b, h, st, R);
     for (const r of [b.ring, ...b.holes]) for (let i = 0; i < r.length; i++) {
       const [x1, z1] = r[i], [x2, z2] = r[(i + 1) % r.length]; grid.add(x1, z1, x2, z2, { ring: b.ring, h, name: b.name, lm: b.lm });
     }
@@ -107,6 +108,18 @@ function extrude(B, ring, holes, h, st, y0 = 0) {
     p.push(A.x, h, A.y, Bv.x, h, Bv.y, C.x, h, C.y); n.push(0, 1, 0, 0, 1, 0, 0, 1, 0); f.push(0, 0, 0, 0, 0, 0);
   }
   if (p.length) B.tri(p, n, st.roof || PAL.roofFlat, f, [0, 0, 0, 0]);
+}
+
+// Hip roof for near-rectangular footprints: always for houses, sometimes for older brick halls; OSM roof:shape wins.
+function pitchedRoof(B, b, h, st, R) {
+  const rs = b.rs, area = Math.abs(ringArea(b.ring));
+  if (rs === 'flat' || b.holes.length || b.ring.length > 10 || area < 40 || area > 7000) return;
+  const o = obb(b.ring); if (area / (o.w * o.d) < 0.82) return;
+  const house = st.glass <= 0.36 || ['house', 'detached', 'residential', 'semidetached_house'].includes(b.type);
+  const want = rs ? rs !== 'flat' : house ? true : (st.glass < 0.55 && R() < 0.4);
+  if (!want) return;
+  const rise = Math.min(o.w, o.d) * (house ? 0.38 : 0.24);
+  hipRoof(B, { x: o.cx, z: o.cz, box: o }, h, rise, house ? ['#4a4e55', '#5a4a42', '#3f4247', '#6b5040'][(R() * 4) | 0] : SLATE, house ? 0.5 : 0.4);
 }
 
 function addRingCollider(grid, ring, h) {
@@ -179,30 +192,36 @@ function basin(B, x, z, r, h, color) {
 const BRICK = '#9b4a33', STONE = PAL.limestone, SLATE = PAL.slate, BRONZE = '#6b5a3a', DARK = '#2a1d17';
 
 const LANDMARK = {
-  belltower(B, L) {
-    const { x, z } = L, a = L.box.w < 15 ? L.box.ang : 0;
-    box(B, x, 0.6, z, 8, 1.2, 8, a, STONE);
-    box(B, x, 18.6, z, 6.2, 35, 6.2, a, BRICK);
-    for (const y of [1.6, 12, 24]) box(B, x, y, z, 6.6, 0.6, 6.6, a, STONE);
-    box(B, x, 32, z, 6.5, 5.4, 6.5, a, BRICK);
-    for (const y of [29.2, 34.8]) box(B, x, y, z, 6.8, 0.5, 6.8, a, STONE);
-    for (let k = 0; k < 4; k++) { // clock faces
+  belltower(B, L) { // brick shaft, cream limestone clock stage + open arched belfry, steep red-brown pyramid roof
+    const { x, z } = L, a = L.box.w < 15 ? L.box.ang : 0, CREAM = '#e4dccb', ROOF = '#8a3d2c';
+    const c = Math.cos(a), sn = Math.sin(a), at = (u, v) => [x + u * c - v * sn, z + u * sn + v * c];
+    box(B, x, 0.6, z, 6.6, 1.2, 6.6, a, STONE);
+    box(B, x, 15.1, z, 5.6, 28, 5.6, a, '#8c3a28');
+    for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const [px, pz] = at(u * 2.55, v * 2.55); box(B, px, 15.1, pz, 0.9, 28, 0.9, a, '#9a4430'); } // corner pilasters
+    for (const y of [1.5, 29.3]) box(B, x, y, z, 6.1, 0.6, 6.1, a, CREAM);
+    box(B, x, 32.3, z, 6.0, 5.4, 6.0, a, CREAM);                       // clock stage
+    for (let k = 0; k < 4; k++) {
       const t = a + k * Math.PI / 2, nx = Math.cos(t), nz = Math.sin(t);
-      B.add(new THREE.CylinderGeometry(1.7, 1.7, 0.15, 28), '#f1ead8', new THREE.Matrix4().compose(new THREE.Vector3(x + nx * 3.3, 32, z + nz * 3.3), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -t, Math.PI / 2, 'YXZ')), new THREE.Vector3(1, 1, 1)));
-      box(B, x + nx * 3.42, 32.5, z + nz * 3.42, 0.12, 1.1, 0.12, t, DARK);
-      box(B, x + nx * 3.42, 32, z + nz * 3.42, 0.12, 0.12, 0.9, t, DARK);
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(nx, 0, nz));
+      B.add(new THREE.CylinderGeometry(1.95, 1.95, 0.12, 32), '#3a302a', new THREE.Matrix4().compose(new THREE.Vector3(x + nx * 3.03, 32.4, z + nz * 3.03), q, new THREE.Vector3(1, 1, 1)));
+      B.add(new THREE.CylinderGeometry(1.75, 1.75, 0.14, 32), '#f6f2e8', new THREE.Matrix4().compose(new THREE.Vector3(x + nx * 3.06, 32.4, z + nz * 3.06), q, new THREE.Vector3(1, 1, 1)));
+      box(B, x + nx * 3.15, 32.85, z + nz * 3.15, 0.12, 1.0, 0.12, t, '#2a2420');
+      box(B, x + nx * 3.15, 32.4, z + nz * 3.15, 0.1, 0.1, 1.3, t, '#2a2420');
     }
-    box(B, x, 39.5, z, 4.6, 7, 4.6, a, DARK);                       // open belfry void
-    for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {     // corner piers
-      const c = Math.cos(a), s = Math.sin(a), px = x + (u * 2.55) * c - (v * 2.55) * s, pz = z + (u * 2.55) * s + (v * 2.55) * c;
-      box(B, px, 39.5, pz, 1.4, 7, 1.4, a, BRICK);
+    box(B, x, 35.3, z, 6.5, 0.6, 6.5, a, CREAM);                        // cornice
+    box(B, x, 38.6, z, 3.9, 6.0, 3.9, a, '#3a302a');                    // open belfry (shadowed interior)
+    for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const [px, pz] = at(u * 2.3, v * 2.3); box(B, px, 38.6, pz, 1.7, 6.0, 1.7, a, CREAM); }
+    for (let k = 0; k < 4; k++) { // slender central mullion + round arch heads on each face
+      const t = a + k * Math.PI / 2, nx = Math.cos(t), nz = Math.sin(t);
+      box(B, x + nx * 2.45, 38.2, z + nz * 2.45, 0.6, 5.2, 0.6, t, CREAM);
+      for (const o of [-0.95, 0.95]) { const tx = -nz * o, tz = nx * o; B.add(new THREE.CylinderGeometry(0.92, 0.92, 0.5, 16, 1, false, 0, Math.PI), CREAM, new THREE.Matrix4().compose(new THREE.Vector3(x + nx * 2.45 + tx, 40.9, z + nz * 2.45 + tz), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(nx, 0, nz)), new THREE.Vector3(1, 1, 1))); }
+      box(B, x + nx * 2.45, 41.2, z + nz * 2.45, 0.5, 0.8, 4.6, t, CREAM);
     }
-    cyl(B, x, 39, z, 0.9, 1.3, 1.8, 14, '#8a6a32');                  // bell
-    for (const y of [43.4]) box(B, x, y, z, 6.8, 1.2, 6.8, a, STONE);
-    box(B, x, 44.4, z, 6.2, 0.8, 6.2, a, BRICK);
-    B.add(new THREE.ConeGeometry(4.3, 4.6, 4), SLATE, mat(x, 47.1, z, -a + Math.PI / 4));
-    cyl(B, x, 50, z, 0.05, 0.12, 1.6, 6, '#c9a15b');
-    return { colliders: [rectR(x, z, 6.4, 6.4, a)], h: 49 };
+    cyl(B, x, 38.4, z, 0.8, 1.15, 1.6, 14, '#8a6a32');
+    box(B, x, 42.0, z, 6.4, 0.9, 6.4, a, CREAM);
+    B.add(new THREE.ConeGeometry(4.3, 5.4, 4), ROOF, mat(x, 45.15, z, -a + Math.PI / 4));
+    cyl(B, x, 48.2, z, 0.04, 0.12, 1.4, 6, '#c9a15b');
+    return { colliders: [rectR(x, z, 6.0, 6.0, a)], h: 49 };
   },
   classical(B, L) { // Hovde Hall
     const F = faceToward(L, 0, 0), ang = faceAng(F), H = L.hb;
@@ -233,19 +252,24 @@ const LANDMARK = {
     box(B, x, 4.2, z, Math.min(40, F.len * 0.5), 0.6, 8, faceAng(F), '#e6dccb');
     for (const t of [-15, -5, 5, 15]) { const [px, pz] = along(F, t, 7.4); cyl(B, px, 2.1, pz, 0.25, 0.25, 4.2, 8, '#d8d4cc'); }
   },
-  engfountain(B, L) { // Youngman's 1989 concrete water sculpture, 11.6 m tall, mirrored steel drum around the jet
-    const { x, z } = L, anim = [], C = '#cdc6b8';
-    basin(B, x, z, 14.8, 0.75, STONE);
-    anim.push({ mesh: water(x, 0.45, z, 14.3), kind: 'still' });
-    for (let k = 0; k < 4; k++) { // four stepped concrete piers leaning in toward the centre
-      const t = k * Math.PI / 2 + Math.PI / 4, c = Math.cos(t), s2 = Math.sin(t);
-      for (let i = 0; i < 4; i++) { const rr = 7.2 - i * 1.5, h = 3 + i * 2.6; box(B, x + c * rr, h / 2, z + s2 * rr, 1.6, h, 2.6, t, i % 2 ? '#d6d0c3' : C); }
+  engfountain(B, L) { // Youngman's 1989 sculpture: tall curved white concrete fins round a central jet, low wing walls
+    const { x, z } = L, anim = [], W2 = '#ebe6dc', a0 = L.box?.ang || 0;
+    basin(B, x, z, 12.5, 0.6, STONE);
+    anim.push({ mesh: water(x, 0.4, z, 12), kind: 'still' });
+    const fin = (h, w) => { const sh = new THREE.Shape(); sh.moveTo(-w / 2, 0); sh.lineTo(w / 2, 0); sh.quadraticCurveTo(w * 0.15, h * 0.55, w * 0.35, h); sh.lineTo(0, h * 0.97); sh.quadraticCurveTo(-w * 0.6, h * 0.5, -w / 2, 0);
+      const g = new THREE.ExtrudeGeometry(sh, { depth: 0.55, bevelEnabled: false }); g.translate(0, 0, -0.275); return g; };
+    const fins = [[11.6, 0.0, 2.6], [10.2, 0.8, 3.2], [8.4, 1.6, 3.6], [10.8, 2.4, 2.8], [7.2, 3.1, 3.8], [9.6, 3.9, 3.0], [11.0, 4.7, 2.7], [8.0, 5.5, 3.5]];
+    for (const [h, t0, r] of fins) {
+      const t = t0 + a0, g = fin(h, 1.9 + h * 0.06);
+      B.add(g, W2, new THREE.Matrix4().compose(new THREE.Vector3(x + Math.cos(t) * r, 0.5, z + Math.sin(t) * r), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -t, 0)), new THREE.Vector3(1, 1, 1))); g.dispose();
     }
-    for (let i = 0; i < 4; i++) { const w = 6 - i * 1.2; box(B, x, 1.2 + i * 2.6 + 1.3, z, w, 0.7, w, Math.PI / 4 * i, '#d9d3c6'); }
-    box(B, x, 10.8, z, 1.6, 1.6, 1.6, Math.PI / 4, C);
-    cyl(B, x, 1.5, z, 1.6, 1.6, 3, 28, '#dfe6ea');                       // mirrored steel drum
-    const j = jet(x, 3, z, 1.2, 8.5); anim.push({ mesh: j, kind: 'jet' });
-    return { colliders: [circleRing(x, z, 14.8, 20)], h: 1.2, anim };
+    for (const side of [-1, 1]) { // long low wedge walls sloping out to the lawn on two sides
+      const t = a0 + (side < 0 ? Math.PI : 0), sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(14, 0); sh.lineTo(0, 3.2); sh.closePath();
+      const g = new THREE.ExtrudeGeometry(sh, { depth: 0.9, bevelEnabled: false }); g.translate(4, 0, -0.45);
+      B.add(g, '#e2ddd2', new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -t, 0)), new THREE.Vector3(1, 1, 1))); g.dispose();
+    }
+    const j = jet(x, 0.5, z, 1.4, 9.5); anim.push({ mesh: j, kind: 'jet' });
+    return { colliders: [circleRing(x, z, 12.5, 20)], h: 1.2, anim };
   },
   loebfountain(B, L) {
     const { x, z } = L, anim = [];

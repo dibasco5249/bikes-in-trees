@@ -7,6 +7,7 @@ import { placeTrees, buildTrees, PointHash } from './trees.js';
 import { buildBikes } from './bikes.js';
 import { makeSky, makeWeatherFX } from './sky.js';
 import { Player, LOOKS, saveLook } from './player.js';
+import { buildProps } from './props.js';
 
 const $ = (id) => document.getElementById(id);
 const status = (t, p) => { $('loadText').textContent = t; if (p != null) $('loadBar').style.width = Math.round(p * 100) + '%'; };
@@ -61,15 +62,16 @@ async function boot() {
   const trunks = new PointHash(trees);
   status('Parking the bikes…', 0.82); await frame();
   const K = buildBikes(world, B.grid, trees, scene);
+  const P = buildProps(world, B.grid, trunks, scene, Q);
   const fx = makeWeatherFX(scene);
   const player = new Player(world, B.grid, trunks, scene, K.geo);
   const bt = world.landmarks.belltower;
   // spawn south of the Bell Tower on open ground with a clear view of it
   const blocked = (x, z) => trunks.near(x, z, 5).length || B.grid.near(x, z, []).some(s => inside(x, z, s[4].ring) || Math.hypot((s[0] + s[2]) / 2 - x, (s[1] + s[3]) / 2 - z) < 6);
   let sp = [bt.x + 6, bt.z + 34];
-  search: for (let r = 26; r < 90; r += 4) for (let k = 0; k < 16; k++) { const t = Math.PI / 2 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.2, x = bt.x + Math.cos(t) * r, z = bt.z + Math.sin(t) * r; if (!blocked(x, z)) { sp = [x, z]; break search; } }
+  search: for (let r = 42; r < 110; r += 4) for (let k = 0; k < 16; k++) { const t = Math.PI / 2 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.2, x = bt.x + Math.cos(t) * r, z = bt.z + Math.sin(t) * r; if (!blocked(x, z)) { sp = [x, z]; break search; } }
   player.pos.set(sp[0], 0, sp[1]); player.face = Math.atan2(bt.x - player.pos.x, -(bt.z - player.pos.z));
-  let yaw = player.face, pitch = 0.18;
+  let yaw = player.face, pitch = 0.02;
   player.pose(0);
 
   status('Painting the map…', 0.9); await frame();
@@ -92,7 +94,7 @@ async function boot() {
     sun.color.copy(L.sun); sun.intensity = L.sunI;
     hemi.color.copy(L.hs); hemi.groundColor.copy(L.hg); hemi.intensity = L.hemiI;
     scene.fog.color.copy(L.hor); scene.fog.near = L.fogNear; scene.fog.far = L.fogFar;
-    U.uHorizon.value.copy(L.hor); U.uNight.value = THREE.MathUtils.smoothstep(L.night, 0.3, 0.9);
+    U.uHorizon.value.copy(L.hor); U.uNight.value = THREE.MathUtils.smoothstep(L.night, 0.3, 0.9); P.setNight(U.uNight.value);
     renderer.toneMappingExposure = 1.0 + L.night * 0.35;
     return L;
   }

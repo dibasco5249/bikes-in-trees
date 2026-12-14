@@ -109,7 +109,7 @@ function normalize(w, list) {
     let ring = decode(b.p);
     if (ringArea(ring) < 0) ring = ring.reverse(); // make counter-clockwise in (x, z) for outward normals
     const holes = (b.holes || []).map(decode);
-    return { i, ring, holes, h: b.h, name: b.n || '', lm: b.lm || null, type: b.t || '', levels: b.l || 0, colour: b.c || '', c: centroid(ring) };
+    return { i, ring, holes, h: b.h, name: b.n || '', lm: b.lm || null, type: b.t || '', levels: b.l || 0, colour: b.c || '', rs: b.rs || '', c: centroid(ring) };
   });
   const landmarks = {};
   for (const L of list) {

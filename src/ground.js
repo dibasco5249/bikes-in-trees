@@ -3,7 +3,7 @@ import { patch, U } from './look.js';
 import { rng } from './geo.js';
 
 const GROUND = {
-  fall: { base: '#7a873f', base2: '#8d8a43', grass: '#84933f', wood: '#5f5a2c', parking: '#55565a', road: '#4b4b4f',
+  fall: { base: '#5f8a3a', base2: '#71913f', grass: '#6a9440', wood: '#5f5a2c', parking: '#55565a', road: '#4b4b4f',
     foot: '#cfc6b6', plaza: '#d6ccb9', pitch: '#4f8a3a', track: '#9c5a3e', water: '#4d7486', sand: '#d8c79a', steps: '#bfb5a4',
     litter: ['#d2462a', '#e3832b', '#e5b53a', '#9a5a2a', '#c96a2a'] },
   snow: { base: '#eef1f6', base2: '#e2e7ef', grass: '#f2f4f8', wood: '#dfe3ea', parking: '#8d9198', road: '#5a5d63',
@@ -60,6 +60,10 @@ export function paintGround(world, weather, size) {
   const img = g.getImageData(0, 0, cv.width, cv.height), d = img.data;
   for (let i = 0; i < d.length; i += 4) { const n = (R() - 0.5) * 14; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
   g.putImageData(img, 0, 0);
+  // brick paver circle round the Bell Tower
+  const bt = world.landmarks.belltower;
+  if (bt) { g.fillStyle = weather === 'snow' ? '#c9c2c0' : '#9a5848'; g.beginPath(); g.arc(X(bt.x), Z(bt.z), 13 * s, 0, 6.283); g.fill();
+    g.strokeStyle = weather === 'snow' ? '#d8d6d4' : '#d8cbb0'; g.lineWidth = Math.max(1, 0.8 * s); for (const r of [6, 13]) { g.beginPath(); g.arc(X(bt.x), Z(bt.z), r * s, 0, 6.283); g.stroke(); } }
   // plazas around fountains
   for (const k of ['engfountain', 'loebfountain']) {
     const L = world.landmarks[k]; if (!L) continue;
@@ -86,7 +90,7 @@ export function makeGround(world, weather, size) {
   const plane = new THREE.Mesh(new THREE.PlaneGeometry(ex, ez), m);
   plane.rotation.x = -Math.PI / 2; plane.position.set((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2); plane.receiveShadow = true;
   group.add(plane);
-  const outerM = patch(new THREE.MeshLambertMaterial({ color: weather === 'snow' ? '#e6eaf1' : '#77823d' }), { snowAmt: 0 });
+  const outerM = patch(new THREE.MeshLambertMaterial({ color: weather === 'snow' ? '#e6eaf1' : '#5d8638' }), { snowAmt: 0 });
   const outer = new THREE.Mesh(new THREE.RingGeometry(1, 9000, 4, 1), outerM);
   // a huge plane with a hole is overkill; just a big plane slightly lower
   outer.geometry.dispose(); outer.geometry = new THREE.PlaneGeometry(18000, 18000);
@@ -101,7 +105,7 @@ export function makeGround(world, weather, size) {
     const p = g2.attributes.position;
     for (let i = 0; i < p.count; i++) p.setY(i, heightAt(world, p.getX(i) + L.x, p.getZ(i) + L.z - 70) - (Math.hypot(p.getX(i), p.getZ(i)) > 94 ? 0.3 : 0.0));
     g2.computeVertexNormals();
-    const hill = new THREE.Mesh(g2, patch(new THREE.MeshLambertMaterial({ color: weather === 'snow' ? '#eef1f6' : '#87943f' }), { leaf: true }));
+    const hill = new THREE.Mesh(g2, patch(new THREE.MeshLambertMaterial({ color: weather === 'snow' ? '#eef1f6' : '#64903d' }), { leaf: true }));
     hill.position.set(L.x, 0.02, L.z - 70); hill.receiveShadow = true;
     group.add(hill);
   }
