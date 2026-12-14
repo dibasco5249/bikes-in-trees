@@ -1,0 +1,27 @@
+{
+ "_note": "Buildings on Purdue's official campus map that OpenStreetMap is missing; positions traced from the official map and fitted to neighbouring OSM buildings.",
+ "buildings": [
+  {
+   "name": "Heavilon Hall (HEAV)",
+   "ring": [
+    [
+     140.1,
+     107.1
+    ],
+    [
+     235.9,
+     107.1
+    ],
+    [
+     235.9,
+     130.7
+    ],
+    [
+     140.1,
+     130.7
+    ]
+   ],
+   "h": 16
+  }
+ ]
+}

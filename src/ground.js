@@ -67,7 +67,7 @@ export function paintGround(world, weather, size) {
   // plazas around fountains
   for (const k of ['engfountain', 'loebfountain']) {
     const L = world.landmarks[k]; if (!L) continue;
-    g.fillStyle = P.plaza; g.beginPath(); g.arc(X(L.x), Z(L.z), (k === 'engfountain' ? 22 : 15) * s, 0, 6.283); g.fill();
+    g.fillStyle = P.plaza; g.beginPath(); g.arc(X(L.x), Z(L.z), (k === 'engfountain' ? 22 : 20) * s, 0, 6.283); g.fill();
   }
   return { canvas: cv, s };
 }

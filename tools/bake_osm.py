@@ -286,6 +286,12 @@ def main():
             elif t.get("amenity") == "fountain": fountains.append({"x": round(x * 10), "z": round(z * 10), "n": t.get("name", "")})
             elif t.get("man_made") == "tower": towers.append({"x": round(x * 10), "z": round(z * 10), "n": t.get("name", "")})
 
+    # buildings on the official campus map that OSM lacks (data/extras.json, local metres)
+    xp = os.path.join(DATA, "extras.json")
+    if os.path.exists(xp):
+        for i, x in enumerate(json.load(open(xp))["buildings"]):
+            add_building([tuple(q) for q in x["ring"]], [], {"name": x["name"], "height": str(x.get("h", 15)), "building": "university"}, -1 - i)
+
     # named building parts that stand on their own (no parent outline mapped) become buildings
     outer = [[(b["p"][i] / 10, b["p"][i + 1] / 10) for i in range(0, len(b["p"]), 2)] for b in buildings]
     for pts, t, oid in parts:

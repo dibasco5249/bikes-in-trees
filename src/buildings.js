@@ -49,6 +49,7 @@ export function buildBuildings(world, scene) {
   for (const L of Object.values(world.landmarks)) {
     const B = chunkOf(L.x, L.z);
     L.hb = L.bIdx.length ? world.buildings[L.bIdx[0]].h : L.h;
+    if (L.key === 'armstrong') L._fountain = world.landmarks.engfountain;
     const fn = LANDMARK[L.kind]; if (!fn) continue;
     const out = fn(B, L, world) || {};
     for (const c of out.colliders || []) addRingCollider(grid, c, out.h || 6);
@@ -244,8 +245,12 @@ const LANDMARK = {
     box(B, tx, H + 13.4, tz, 10.8, 0.8, 10.8, faceAng(F), STONE);
     for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const [px, pz] = along(F, u * 4.6, -6 + v * 4.6); box(B, px, H + 14.6, pz, 1.4, 1.8, 1.4, faceAng(F), STONE); }
     // tall gothic windows on the tower: dark slots
-    for (const o of [-2.2, 0, 2.2]) { const [px, pz] = along(F, o, -0.95); box(B, px, H + 6, pz, 1, 7, 0.2, faceAng(F), '#33424e'); }
-    const [ex, ez] = along(F, 0, 1.5); box(B, ex, 3.5, ez, 8, 7, 3, faceAng(F), STONE);
+    const fa = faceAng(F), [fx, fz] = along(F, 0, -0.85);
+    box(B, fx, (H + 12) / 2, fz, 7.2, H + 12, 0.5, fa, '#ddd3bf');                       // limestone centrepiece up the tower front
+    for (let i = -2; i <= 2; i++) { const [px, pz] = along(F, i * 1.15, -0.55); box(B, px, H * 0.62 + 4, pz, 0.8, H * 0.55, 0.2, fa, '#34414b'); } // tall window bay
+    box(B, ...along(F, 0, -0.55).flatMap((v, k) => k ? [H * 0.62 + 4 + H * 0.29, v] : [v]), 6, 0.5, 0.25, fa, '#ddd3bf');
+    const [ax, az] = along(F, 0, -0.5); box(B, ax, 2.6, az, 3, 5.2, 0.25, fa, '#3a2c25');
+    B.add(new THREE.ConeGeometry(1.5, 2.2, 3), '#3a2c25', new THREE.Matrix4().compose(new THREE.Vector3(ax, 6.2, az), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -fa, 0)), new THREE.Vector3(1, 1, 0.12))); // pointed arch head
   },
   midcentury(B, L) { // Stewart Center: long stone block with an entrance canopy
     const F = faceToward(L, 0, 0), [x, z] = along(F, 0, 4);
@@ -271,14 +276,15 @@ const LANDMARK = {
     const j = jet(x, 0.5, z, 1.4, 9.5); anim.push({ mesh: j, kind: 'jet' });
     return { colliders: [circleRing(x, z, 12.5, 20)], h: 1.2, anim };
   },
-  loebfountain(B, L) {
+  loebfountain(B, L) { // wide low basin in a paved plaza: tall central plume ringed by jets
     const { x, z } = L, anim = [];
-    basin(B, x, z, 9.6, 0.65, STONE);
-    anim.push({ mesh: water(x, 0.4, z, 9.1), kind: 'still' });
-    cyl(B, x, 1.2, z, 1.4, 1.8, 1.4, 16, STONE);
-    anim.push({ mesh: jet(x, 1.9, z, 1.1, 4.2), kind: 'jet', base: 4.2 });
-    for (let k = 0; k < 8; k++) { const t = k * Math.PI / 4; anim.push({ mesh: jet(x + Math.cos(t) * 5.5, 0.5, z + Math.sin(t) * 5.5, 0.25, 1.4), kind: 'jet', base: 1.4 }); }
-    return { colliders: [circleRing(x, z, 9.6, 18)], h: 0.9, anim };
+    basin(B, x, z, 10.5, 0.55, STONE);
+    anim.push({ mesh: water(x, 0.35, z, 10), kind: 'still' });
+    cyl(B, x, 0.6, z, 2.2, 2.6, 0.8, 20, STONE);
+    anim.push({ mesh: jet(x, 1.0, z, 2.2, 7.5), kind: 'jet' });
+    for (let k = 0; k < 12; k++) { const t = k * Math.PI / 6; anim.push({ mesh: jet(x + Math.cos(t) * 4.2, 0.4, z + Math.sin(t) * 4.2, 0.6, 3.2), kind: 'jet' }); }
+    for (let k = 0; k < 16; k++) { const t = k * Math.PI / 8 + 0.2; anim.push({ mesh: jet(x + Math.cos(t) * 7.6, 0.4, z + Math.sin(t) * 7.6, 0.35, 1.4), kind: 'jet' }); }
+    return { colliders: [circleRing(x, z, 10.5, 18)], h: 0.9, anim };
   },
   stadium(B, L) {
     if (L.src === 'osm-area') { // the real grandstands come from OSM; add the field, lines and lights, aligned to the bowl
@@ -316,29 +322,41 @@ const LANDMARK = {
     B.add(new THREE.CylinderGeometry(r, r, 12, 56, 1, true), '#9a4e36', mat(x, 6, z));
     B.add(new THREE.CylinderGeometry(r + 0.6, r + 0.6, 1, 56, 1, true), STONE, mat(x, 12.2, z));
     for (let k = 0; k < 4; k++) { const t = k * Math.PI / 2 + 0.4; box(B, x + Math.cos(t) * (r + 1), 2.5, z + Math.sin(t) * (r + 1), 8, 5, 2, t + Math.PI / 2, '#2d3a44'); }
+    for (let k = 0; k < 40; k++) { if (k % 10 === 0) continue; const t = k / 40 * Math.PI * 2; box(B, x + Math.cos(t) * (r + 0.05), 6.8, z + Math.sin(t) * (r + 0.05), 1.1, 7.5, 0.2, t + Math.PI / 2, '#3a4650'); }
     const cap = Math.PI * 0.4, g = new THREE.SphereGeometry(1, 56, 12, 0, Math.PI * 2, 0, cap), R = (r + 1.5) / Math.sin(cap);
-    B.add(g, '#b8bcc2', mat(x, 12.6 - R * 0.5 * Math.cos(cap), z, 0, R, R * 0.5, R)); g.dispose();
+    B.add(g, '#a99c88', mat(x, 12.6 - R * 0.5 * Math.cos(cap), z, 0, R, R * 0.5, R)); g.dispose();
     return { colliders: [circleRing(x, z, r, 28)], h: 30 };
   },
-  armstrong(B, L) {
-    const F = faceToward(L, 0, 0), ang = faceAng(F);
-    const [gx, gz] = along(F, 0, 3.5); box(B, gx, L.hb / 2, gz, 22, L.hb, 7, ang, '#3d5668');
-    for (let i = -2; i <= 2; i++) { const [px, pz] = along(F, i * 5.2, 7.05); box(B, px, L.hb / 2, pz, 0.25, L.hb, 0.25, ang, '#cfd2d4'); }
-    const [sx, sz] = along(F, 10, 22);  // seated astronaut statue on a plinth
+  armstrong(B, L) { // signature: a soaring copper-red peaked roof over a tall glass atrium; brick body with a cream top band
+    const fe = L.box && L._fountain, F = faceToward(L, fe ? fe.x : 0, fe ? fe.z : 0), ang = faceAng(F), H = L.hb;
+    const [bx, bz] = along(F, 0, -0.4); box(B, bx, H - 1.6, bz, F.len * 0.98, 3.2, 1.2, ang, '#e2d8c4');     // cream band
+    const [gx, gz] = along(F, 0, 6); box(B, gx, (H + 4) / 2, gz, 24, H + 4, 12, ang, '#4a6678');
+    for (let i = -4; i <= 4; i++) { const [px, pz] = along(F, i * 2.9, 12.05); box(B, px, (H + 4) / 2, pz, 0.22, H + 4, 0.22, ang, '#d6d8d8'); }
+    const roof = new THREE.Shape(); roof.moveTo(-15, 0); roof.lineTo(15, 0); roof.lineTo(0, 22); roof.closePath();
+    const g = new THREE.ExtrudeGeometry(roof, { depth: 20, bevelEnabled: false }); g.translate(0, 0, -10);
+    const [rx, rz] = along(F, 0, 6.5);
+    B.add(g, '#8b3a2a', new THREE.Matrix4().compose(new THREE.Vector3(rx, H + 3.5, rz), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -ang, 0)), new THREE.Vector3(1, 1, 1))); g.dispose();
+    const [sx, sz] = along(F, 18, 24);  // seated astronaut statue on a plinth
     box(B, sx, 0.6, sz, 2.2, 1.2, 1.6, ang, STONE);
     box(B, sx, 1.6, sz, 0.9, 0.9, 0.6, ang, BRONZE);
     box(B, sx, 2.4, sz, 0.7, 0.9, 0.45, ang, BRONZE);
     B.add(new THREE.SphereGeometry(0.28, 12, 10), BRONZE, mat(sx, 3.1, sz));
-    return { colliders: [rectR(sx, sz, 2.2, 1.6, ang)], h: 3 };
+    return { colliders: [rectR(sx, sz, 2.2, 1.6, ang), rectR(gx, gz, 24, 12, ang)], h: H + 4 };
   },
   modern(B, L) {
     const F = faceToward(L, 0, 0), ang = faceAng(F), [x, z] = along(F, F.len * 0.25, 2.5);
     box(B, x, L.hb * 0.45, z, Math.min(18, F.len * 0.35), L.hb * 0.9, 5, ang, '#3e5566');
     box(B, x, L.hb * 0.9 + 0.3, z, Math.min(18, F.len * 0.35) + 1, 0.6, 6, ang, '#d6d2ca');
   },
-  uhall(B, L) {
-    hipRoof(B, L, L.hb, 6, SLATE, 0.9);
-    const y = L.hb + 5.5; box(B, L.x, y + 1.6, L.z, 3, 3.2, 3, L.box.ang, '#e6dfd0'); B.add(new THREE.ConeGeometry(2.4, 3, 4), SLATE, mat(L.x, y + 4.7, L.z, -L.box.ang + Math.PI / 4));
+  uhall(B, L) { // 1877 Second Empire hall: steep dark mansard with dormers and a pointed central tower
+    const { w, d, ang } = L.box, H = L.hb;
+    box(B, L.x, H + 2.2, L.z, w - 0.6, 4.4, d - 0.6, ang, '#3e4248');
+    for (const side of [-1, 1]) for (let i = -3; i <= 3; i++) { const [px, pz] = local(L, i * (w / 8), side * (d / 2 - 0.1)); box(B, px, H + 2.4, pz, 1.4, 2.2, 0.6, ang, '#e6dfd0'); }
+    hipRoof(B, { ...L, box: { ...L.box, w: w - 4, d: d - 4 } }, H + 4.4, 2.2, '#4a4e55', 0.2);
+    box(B, L.x, H + 7, L.z, 5.5, 14, 5.5, ang, '#9e4a32');
+    box(B, L.x, H + 14.2, L.z, 6.2, 0.6, 6.2, ang, '#e6dfd0');
+    B.add(new THREE.ConeGeometry(4.2, 9, 4), '#3e4248', mat(L.x, H + 19, L.z, -ang + Math.PI / 4));
+    cyl(B, L.x, H + 24.2, L.z, 0.04, 0.1, 1.6, 6, '#c9a15b');
   },
   elliott(B, L) {
     const F = faceToward(L, 0, 0), ang = faceAng(F), W = Math.min(F.len * 0.7, 44), H = Math.max(18, L.hb) * 0.92;
